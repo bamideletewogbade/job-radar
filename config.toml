@@ -1,7 +1,8 @@
 # Job Radar settings. Edit freely; changes apply on the next run.
 
 [run]
-max_age_hours = 72          # ignore jobs posted longer ago than this
+max_age_hours = 72          # ignore remote jobs posted longer ago than this
+lagos_max_age_hours = 168   # Lagos postings are rarer, so allow a week
 max_to_score = 60           # max jobs sent to Claude per run (cost cap)
 min_fit_for_notion = 55     # only jobs scoring at least this go to Notion
 max_description_chars = 15000  # long job descriptions are cut to this length before scoring

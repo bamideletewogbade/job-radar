@@ -28,13 +28,15 @@ class Filters:
         self.loc_maybe = _pattern(loc["maybe"])
         self.loc_blocked = _pattern(loc["blocked"])
         self.max_age = timedelta(hours=cfg["run"]["max_age_hours"])
+        self.lagos_max_age = timedelta(hours=cfg["run"].get("lagos_max_age_hours", 168))
 
     def title_ok(self, job: Job) -> bool:
         t = job.title.lower()
         return bool(self.include.search(t)) and not self.exclude.search(t)
 
     def fresh(self, job: Job) -> bool:
-        return job.posted is None or datetime.now(timezone.utc) - job.posted <= self.max_age
+        limit = self.lagos_max_age if job.track == "Lagos Hybrid" else self.max_age
+        return job.posted is None or datetime.now(timezone.utc) - job.posted <= limit
 
     def location_ok(self, job: Job) -> bool:
         if job.track == "Lagos Hybrid":
