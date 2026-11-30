@@ -1,0 +1,78 @@
+# Job Radar settings. Edit freely; changes apply on the next run.
+
+[run]
+max_age_hours = 72          # ignore jobs posted longer ago than this
+max_to_score = 60           # max jobs sent to Claude per run (cost cap)
+min_fit_for_notion = 55     # only jobs scoring at least this go to Notion
+max_description_chars = 15000  # long job descriptions are cut to this length before scoring
+
+[ai]
+model = "claude-opus-5-5"   # "claude-haiku-5-5" is much cheaper if cost matters more than nuance
+effort = "low"              # low | medium | high (higher means deeper reasoning and more tokens)
+
+[notion]
+data_source_id = "4284d7fa-8f8a-816a-868d-000b96753641"   # the "Job Radar" database
+
+[roles]
+# Whole-word, case-insensitive matches on the job TITLE. End a term with * to match a word prefix.
+# A title must contain at least one "include" term...
+include = [
+  "backend", "back-end", "back end", "full stack", "fullstack", "full-stack",
+  "software engineer", "software developer", "python", "java", "fastapi", "django", "spring boot",
+  "ai", "a.i.", "machine learning", "ml", "llm*", "genai", "generative", "nlp",
+  "conversational", "chatbot*", "agent*", "applied scientist",
+  "solutions architect", "solutions engineer", "forward deployed", "platform engineer",
+  "api", "integration*", "data engineer", "mlops",
+]
+# ...and none of these.
+exclude = [
+  "intern*", "principal", "staff", "director", "vp", "vice president", "head of",
+  "sales", "account executive", "marketing", "recruit*", "designer", "frontend", "front-end",
+  "front end", "ios", "android", "qa", "quality assurance", "manual test*", "transcript*", "rater*",
+  "annotat*", "tutor*", "trainer", "language specialist", "writer", "customer success", "support engineer",
+  "phd", "research scientist", "embedded", "c++", "rust", "golang", ".net", "php", "ruby", "salesforce",
+  "sap", "mainframe", "product manager", "program manager", "project manager", "value engineer",
+]
+
+[location]
+# How a REMOTE job's location restriction is judged (whole-word, case-insensitive):
+#   no restriction           -> keep
+#   mentions an "open" term  -> keep
+#   mentions a "blocked" term -> drop
+#   mentions a "maybe" term  -> keep (Claude checks whether Africa-based people can apply)
+#   anything else            -> drop
+open = ["worldwide", "anywhere", "global", "africa", "emea", "nigeria", "ghana", "lagos", "accra", "wat"]
+maybe = ["remote", "europe", "european", "gmt", "utc", "cet", "uk timezone*", "timezone*", "international"]
+blocked = [
+  "usa", "us", "u.s.", "united states", "canada", "latam", "americas", "north america", "apac", "asia",
+  "india", "philippines", "australia", "brazil", "mexico", "poland", "germany", "spain", "france",
+  "netherlands", "argentina", "colombia", "japan", "singapore", "pakistan", "ukraine", "romania",
+  "portugal", "turkey", "israel", "new zealand",
+]
+
+[sources]
+remotive = true
+remoteok = true
+himalayas = true
+weworkremotely = true
+jobicy = true
+arbeitnow = false          # mostly Germany-based roles; turn on if you want them
+jsearch = true             # needs the RAPIDAPI_KEY secret (Google Jobs: Glassdoor, LinkedIn, Indeed listings)
+email_alerts = true        # needs GMAIL_USER and GMAIL_APP_PASSWORD (reads Glassdoor/Jobberman/LinkedIn alerts)
+
+[jsearch]
+# Each query uses 1 request per run. The free RapidAPI tier allows about 200 requests a month.
+lagos_queries = [
+  "backend developer in Lagos, Nigeria",
+  "full stack developer in Lagos, Nigeria",
+  "AI machine learning engineer in Lagos, Nigeria",
+]
+remote_queries = [
+  "remote backend python engineer",
+  "remote AI engineer LLM",
+]
+
+[email]
+lookback_days = 2
+# Alert emails from these senders are read and turned into jobs.
+senders = ["glassdoor.com", "jobberman.com", "linkedin.com", "myjobmag.com", "indeed.com"]

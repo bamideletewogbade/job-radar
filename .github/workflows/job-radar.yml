@@ -1,0 +1,55 @@
+name: Job Radar
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # 06:00 UTC = 7:00 Lagos / 6:00 Accra, every day
+  workflow_dispatch:       # "Run workflow" button for a manual run
+    inputs:
+      limit:
+        description: "Max jobs to score this run (blank = config default)"
+        required: false
+
+permissions:
+  contents: write          # lets the run commit data/seen.json so jobs aren't scored twice
+
+concurrency:
+  group: job-radar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Find, score and file jobs
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          if [ -n "$LIMIT" ]; then
+            python -m jobradar --limit "$LIMIT"
+          else
+            python -m jobradar
+          fi
+
+      - name: Remember scored jobs
+        if: always()
+        run: |
+          git config user.name "job-radar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/seen.json
+          git diff --cached --quiet || git commit -m "Update seen jobs [skip ci]"
+          git push
