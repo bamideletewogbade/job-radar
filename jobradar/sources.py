@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -159,19 +160,25 @@ def jsearch(lagos_queries: list[str], remote_queries: list[str]) -> list[Job]:
         return []
     headers = {"X-RapidAPI-Key": key, "X-RapidAPI-Host": "jsearch.p.rapidapi.com"}
     jobs = []
-    for q, track in [(q, "Lagos Hybrid") for q in lagos_queries] + [(q, "Remote") for q in remote_queries]:
-        params = {"query": q, "page": 1, "num_pages": 1, "date_posted": "3days"}
+    for n, (q, track) in enumerate([(q, "Lagos Hybrid") for q in lagos_queries] +
+                                   [(q, "Remote") for q in remote_queries]):
+        if n:
+            time.sleep(1.5)  # the free plan allows about one request per second
+        params = {"query": q, "num_pages": 1, "date_posted": "3days"}
         if track == "Lagos Hybrid":
             params["country"] = "ng"
         else:
             params["work_from_home"] = "true"
         try:
-            data = _get_json("https://jsearch.p.rapidapi.com/search", params=params, headers=headers)
+            data = _get_json("https://jsearch.p.rapidapi.com/search-v2", params=params, headers=headers)
         except Exception as e:  # one failed query shouldn't drop the rest
             body = getattr(getattr(e, "response", None), "text", "")[:300]
             log.warning("JSearch query %r failed: %s %s", q, e, body)
             continue
         items = data.get("data") if isinstance(data, dict) else None
+        if isinstance(items, dict):  # v5 nests the list next to a pagination cursor
+            items = next((v for k, v in items.items() if k in ("jobs", "data", "results") and isinstance(v, list)),
+                         None)
         if not isinstance(items, list):
             log.warning("JSearch query %r: unexpected response shape: %s", q, str(data)[:300])
             continue
