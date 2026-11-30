@@ -117,10 +117,9 @@ def main() -> int:
     for job, score in results:
         if score is None:
             continue  # not marked seen, so it is retried next run
-        seen.add(job.key, job.url_key)
-        if job.track == "Lagos Hybrid" and score.work_mode == "onsite":
-            continue
-        if score.fit < min_fit:
+        log.info("score %3d %-8s %s @ %s", score.fit, score.verdict, job.title[:60], job.company[:30])
+        if job.track == "Lagos Hybrid" and score.work_mode == "onsite" or score.fit < min_fit:
+            seen.add(job.key, job.url_key)
             continue
         kept.append((job, score))
 
@@ -128,8 +127,11 @@ def main() -> int:
     written = 0
     for job, score in kept:
         if writer:
-            written += writer.add(job, score)
+            if writer.add(job, score):
+                written += 1
+                seen.add(job.key, job.url_key)  # only marked done once it is safely in Notion
         else:
+            seen.add(job.key, job.url_key)
             print(f"{score.fit:3} {score.verdict:8} [{job.track}] {job.title} @ {job.company}\n"
                   f"    {job.url}\n    why: {score.why}\n    flags: {score.red_flags or '-'}")
     seen.save()
@@ -137,12 +139,15 @@ def main() -> int:
     summary = (f"Scored {sum(1 for _, s in results if s)} of {len(to_score)} jobs; "
                f"{len(kept)} scored {min_fit}+; {written} written to Notion.")
     log.info(summary)
+    if writer and written < len(kept):
+        log.error("%d job(s) could not be saved to Notion (see warnings above); they will be retried next run.",
+                  len(kept) - written)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(f"## Job Radar\n\n{summary}\n\n")
             for job, score in kept[:15]:
                 f.write(f"- **{score.fit}** [{job.title} @ {job.company}]({job.url}) ({job.track})\n")
-    return 0
+    return 1 if writer and written < len(kept) else 0
 
 
 if __name__ == "__main__":
