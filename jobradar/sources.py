@@ -20,7 +20,8 @@ TIMEOUT = 30
 
 
 def _get_json(url: str, **kw):
-    r = requests.get(url, headers={**UA, **kw.pop("headers", {})}, timeout=TIMEOUT, **kw)
+    timeout = kw.pop("timeout", TIMEOUT)
+    r = requests.get(url, headers={**UA, **kw.pop("headers", {})}, timeout=timeout, **kw)
     r.raise_for_status()
     return r.json()
 
@@ -164,13 +165,14 @@ def jsearch(lagos_queries: list[str], remote_queries: list[str]) -> list[Job]:
                                    [(q, "Remote") for q in remote_queries]):
         if n:
             time.sleep(1.5)  # the free plan allows about one request per second
-        params = {"query": q, "num_pages": 1, "date_posted": "3days"}
+        params = {"query": q, "num_pages": 1}
         if track == "Lagos Hybrid":
-            params["country"] = "ng"
+            # fewer Lagos postings exist, so look back a week instead of 3 days
+            params.update(country="ng", date_posted="week")
         else:
-            params["work_from_home"] = "true"
+            params.update(work_from_home="true", date_posted="3days")
         try:
-            data = _get_json("https://jsearch.p.rapidapi.com/search-v2", params=params, headers=headers)
+            data = _get_json("https://jsearch.p.rapidapi.com/search-v2", params=params, headers=headers, timeout=75)
         except Exception as e:  # one failed query shouldn't drop the rest
             body = getattr(getattr(e, "response", None), "text", "")[:300]
             log.warning("JSearch query %r failed: %s %s", q, e, body)

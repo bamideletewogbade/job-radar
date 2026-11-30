@@ -67,9 +67,9 @@ email_alerts = true        # needs GMAIL_USER and GMAIL_APP_PASSWORD (reads Glas
 [jsearch]
 # Each query uses 1 request per run. The free RapidAPI tier allows about 200 requests a month.
 lagos_queries = [
-  "backend developer in Lagos, Nigeria",
-  "full stack developer in Lagos, Nigeria",
-  "AI machine learning engineer in Lagos, Nigeria",
+  "software engineer jobs in Lagos",
+  "backend developer Lagos",
+  "machine learning engineer Lagos",
 ]
 remote_queries = [
   "remote backend python engineer",

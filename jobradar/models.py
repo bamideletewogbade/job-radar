@@ -20,6 +20,11 @@ class Job:
     posted: datetime | None = None
     tags: list[str] = field(default_factory=list)
 
+    def __post_init__(self):
+        # some feeds send titles with HTML entities like "&#8211;" or "&amp;"
+        self.title = html.unescape(html.unescape(self.title or "")).strip()
+        self.company = html.unescape(html.unescape(self.company or "")).strip()
+
     @property
     def key(self) -> str:
         """Stable identity across sources: the same role at the same company counts once."""
