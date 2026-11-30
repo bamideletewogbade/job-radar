@@ -168,9 +168,15 @@ def jsearch(lagos_queries: list[str], remote_queries: list[str]) -> list[Job]:
         try:
             data = _get_json("https://jsearch.p.rapidapi.com/search", params=params, headers=headers)
         except Exception as e:  # one failed query shouldn't drop the rest
-            log.warning("JSearch query %r failed: %s", q, e)
+            body = getattr(getattr(e, "response", None), "text", "")[:300]
+            log.warning("JSearch query %r failed: %s %s", q, e, body)
             continue
-        for j in data.get("data", []):
+        items = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            log.warning("JSearch query %r: unexpected response shape: %s", q, str(data)[:300])
+            continue
+        log.info("JSearch %r: %d results", q, len(items))
+        for j in items:
             loc = ", ".join(x for x in [j.get("job_city"), j.get("job_state"), j.get("job_country")] if x)
             if track == "Remote" and not j.get("job_is_remote"):
                 continue

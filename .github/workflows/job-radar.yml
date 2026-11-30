@@ -8,6 +8,9 @@ on:
       limit:
         description: "Max jobs to score this run (blank = config default)"
         required: false
+      only:
+        description: "Run only these sources, comma-separated (e.g. jsearch). Blank = all enabled"
+        required: false
 
 permissions:
   contents: write          # lets the run commit data/seen.json so jobs aren't scored twice
@@ -39,12 +42,12 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           LIMIT: ${{ inputs.limit }}
+          ONLY: ${{ inputs.only }}
         run: |
-          if [ -n "$LIMIT" ]; then
-            python -m jobradar --limit "$LIMIT"
-          else
-            python -m jobradar
-          fi
+          args=()
+          [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
+          [ -n "$ONLY" ] && args+=(--only "$ONLY")
+          python -m jobradar "${args[@]}"
 
       - name: Remember scored jobs
         if: always()

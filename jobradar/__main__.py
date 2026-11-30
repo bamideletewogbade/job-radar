@@ -56,10 +56,14 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-notion", action="store_true")
     ap.add_argument("--limit", type=int, help="override max_to_score")
+    ap.add_argument("--only", help="comma-separated sources to run this time, e.g. jsearch or remotive,himalayas")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+    if args.only:
+        wanted = {s.strip().lower() for s in args.only.split(",") if s.strip()}
+        cfg["sources"] = {name: name in wanted for name in cfg["sources"]}
     profile = (ROOT / "profile.md").read_text(encoding="utf-8")
     limit = args.limit or cfg["run"]["max_to_score"]
 
