@@ -1,4 +1,4 @@
-"""Reads job-alert emails (Glassdoor, Jobberman, LinkedIn, ...) from Gmail over IMAP and has Claude
+"""Reads job-alert emails (Glassdoor, Jobberman, LinkedIn, ...) from Gmail over IMAP and has the AI model
 pull the job listings out of them. This is how Glassdoor jobs get in without scraping Glassdoor:
 you set up saved-search alerts on Glassdoor, and Glassdoor emails the matches to you."""
 from __future__ import annotations
@@ -11,7 +11,6 @@ import re
 from datetime import datetime, timedelta, timezone
 from email.header import decode_header, make_header
 
-import anthropic
 from pydantic import BaseModel
 
 from .models import Job, clean_html
@@ -58,14 +57,13 @@ def _body_with_links(msg: email.message.Message) -> str:
     return text_part or ""
 
 
-def fetch_alert_jobs(senders: list[str], lookback_days: int, client: anthropic.Anthropic | None,
-                     model: str) -> list[Job]:
+def fetch_alert_jobs(senders: list[str], lookback_days: int, llm) -> list[Job]:
     user, pw = os.environ.get("GMAIL_USER"), os.environ.get("GMAIL_APP_PASSWORD")
     if not (user and pw):
         log.info("Email alerts skipped: GMAIL_USER / GMAIL_APP_PASSWORD not set")
         return []
-    if client is None:
-        log.info("Email alerts skipped: no Claude client (dry run)")
+    if llm is None:
+        log.info("Email alerts skipped: no AI model in a dry run")
         return []
 
     since = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%d-%b-%Y")
@@ -83,20 +81,12 @@ def fetch_alert_jobs(senders: list[str], lookback_days: int, client: anthropic.A
                 subject = str(make_header(decode_header(msg.get("Subject", ""))))
                 body = _body_with_links(msg)[:60000]
                 is_glassdoor = "glassdoor" in sender
-                try:
-                    resp = client.messages.parse(
-                        model=model,
-                        max_tokens=16000,
-                        output_config={"effort": "low"},
-                        messages=[{"role": "user", "content": EXTRACT_PROMPT.format(subject=subject, body=body)}],
-                        output_format=AlertJobs,
-                    )
-                except anthropic.APIError as e:
-                    log.warning("Could not extract jobs from %r: %s", subject, e)
+                parsed = llm.parse("You extract job listings from job-alert emails.",
+                                   EXTRACT_PROMPT.format(subject=subject, body=body), AlertJobs)
+                if parsed is None:
+                    log.warning("Could not extract jobs from %r", subject)
                     continue
-                if resp.stop_reason == "refusal" or resp.parsed_output is None:
-                    continue
-                for a in resp.parsed_output.jobs:
+                for a in parsed.jobs:
                     lagos = bool(re.search(r"\blagos\b", a.location, re.I))
                     jobs.append(Job(
                         source="Glassdoor alert" if is_glassdoor else "Email alert",

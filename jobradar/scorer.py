@@ -1,11 +1,10 @@
-"""Scores each job against the candidate profile with Claude, returning structured JSON."""
+"""Scores each job against the candidate profile with the AI model, returning structured JSON."""
 from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
-import anthropic
 from pydantic import BaseModel
 
 from .models import Job
@@ -59,46 +58,25 @@ def _job_text(job: Job, max_chars: int) -> str:
 
 
 class Scorer:
-    def __init__(self, profile: str, model: str, effort: str, max_chars: int):
-        self.client = anthropic.Anthropic(max_retries=4)
-        self.model = model
-        self.effort = effort
+    def __init__(self, llm, profile: str, max_chars: int, workers: int = 2):
+        self.llm = llm
+        self.system = SYSTEM.format(profile=profile)
         self.max_chars = max_chars
-        # The profile is identical on every call, so it is marked for prompt caching.
-        self.system = [{"type": "text", "text": SYSTEM.format(profile=profile),
-                        "cache_control": {"type": "ephemeral"}}]
+        self.workers = workers
 
     def score(self, job: Job) -> JobScore | None:
-        try:
-            kwargs = dict(
-                model=self.model,
-                max_tokens=8000,
-                system=self.system,
-                output_config={"effort": self.effort},
-                messages=[{"role": "user", "content": _job_text(job, self.max_chars)}],
-                output_format=JobScore,
-            )
-            if self.model.startswith(("claude-opus-5", "claude-sonnet-5-5", "claude-fable")):
-                # If the model declines a request, the API retries it on a fallback model.
-                resp = self.client.beta.messages.parse(
-                    betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-            else:
-                resp = self.client.messages.parse(**kwargs)
-        except anthropic.APIError as e:
-            log.warning("Scoring failed for %s @ %s: %s", job.title, job.company, e)
+        s = self.llm.parse(self.system, _job_text(job, self.max_chars), JobScore)
+        if s is None:
+            log.warning("No score for %s @ %s", job.title, job.company)
             return None
-        if resp.stop_reason == "refusal" or resp.parsed_output is None:
-            log.warning("No score for %s @ %s (stop_reason=%s)", job.title, job.company, resp.stop_reason)
-            return None
-        s = resp.parsed_output
         s.fit = max(0, min(100, s.fit))
         return s
 
-    def score_all(self, jobs: list[Job], workers: int = 4) -> list[tuple[Job, JobScore | None]]:
+    def score_all(self, jobs: list[Job]) -> list[tuple[Job, JobScore | None]]:
         if not jobs:
             return []
-        # Score one job first so the cached profile is written before the parallel calls read it.
+        # One job first (warms any prompt cache), then the rest in parallel within the rate limit.
         first = [(jobs[0], self.score(jobs[0]))]
-        with ThreadPoolExecutor(max_workers=workers) as pool:
+        with ThreadPoolExecutor(max_workers=self.workers) as pool:
             rest = list(zip(jobs[1:], pool.map(self.score, jobs[1:])))
         return first + rest

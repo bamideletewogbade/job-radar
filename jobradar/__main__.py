@@ -1,8 +1,8 @@
-"""Job Radar: collect -> dedupe -> filter -> score with Claude -> write to Notion.
+"""Job Radar: collect -> dedupe -> filter -> score with AI -> write to Notion.
 
-  python -m jobradar             full run (needs ANTHROPIC_API_KEY and NOTION_TOKEN)
+  python -m jobradar             full run (needs GEMINI_API_KEY and NOTION_TOKEN)
   python -m jobradar --dry-run   collect and filter only; no AI calls, no Notion writes
-  python -m jobradar --no-notion score with Claude but print results instead of writing to Notion
+  python -m jobradar --no-notion score with AI but print results instead of writing to Notion
 """
 from __future__ import annotations
 
@@ -25,14 +25,13 @@ ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("jobradar")
 
 
-def collect(cfg: dict, claude_client) -> list[Job]:
+def collect(cfg: dict, llm) -> list[Job]:
     on = cfg["sources"]
     plan = [
         ("remotive", sources.remotive), ("remoteok", sources.remoteok), ("himalayas", sources.himalayas),
         ("weworkremotely", sources.weworkremotely), ("jobicy", sources.jobicy), ("arbeitnow", sources.arbeitnow),
         ("jsearch", lambda: sources.jsearch(cfg["jsearch"]["lagos_queries"], cfg["jsearch"]["remote_queries"])),
-        ("email_alerts", lambda: fetch_alert_jobs(cfg["email"]["senders"], cfg["email"]["lookback_days"],
-                                                  claude_client, cfg["ai"]["model"])),
+        ("email_alerts", lambda: fetch_alert_jobs(cfg["email"]["senders"], cfg["email"]["lookback_days"], llm)),
     ]
     jobs: list[Job] = []
     for name, fn in plan:
@@ -64,10 +63,12 @@ def main() -> int:
     profile = (ROOT / "profile.md").read_text(encoding="utf-8")
     limit = args.limit or cfg["run"]["max_to_score"]
 
-    scorer = writer = None
+    scorer = writer = llm = None
     if not args.dry_run:
-        missing = [k for k in ["ANTHROPIC_API_KEY"] + ([] if args.no_notion else ["NOTION_TOKEN"])
-                   if not os.environ.get(k)]
+        from .llm import ENV_KEY, make_llm
+        provider = cfg["ai"].get("provider", "gemini")
+        missing = [k for k in [ENV_KEY.get(provider, "")] + ([] if args.no_notion else ["NOTION_TOKEN"])
+                   if k and not os.environ.get(k)]
         if missing:
             log.error("Missing secret(s): %s. Add them in GitHub: Settings > Secrets and variables > Actions.",
                       ", ".join(missing))
@@ -76,9 +77,10 @@ def main() -> int:
             from .notion import NotionWriter
             writer = NotionWriter(cfg["notion"]["data_source_id"])
         from .scorer import Scorer
-        scorer = Scorer(profile, cfg["ai"]["model"], cfg["ai"]["effort"], cfg["run"]["max_description_chars"])
+        llm = make_llm(cfg["ai"])
+        scorer = Scorer(llm, profile, cfg["run"]["max_description_chars"], cfg["ai"].get("parallel", 2))
 
-    jobs = collect(cfg, scorer.client if scorer else None)
+    jobs = collect(cfg, llm)
     seen = Seen()
     filters = Filters(cfg)
 
